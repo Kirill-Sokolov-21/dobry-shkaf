@@ -24,7 +24,8 @@ function init() {
   VKID.Config.init({
     app: APP_ID,
     redirectUrl: redirectUrl(),
-    scope: 'email',
+    // Имя и аватар VK ID отдаёт без дополнительных доступов; почту участник может указать в профиле
+    scope: '',
     mode: VKID.ConfigAuthMode.Redirect,
   });
   initialized = true;
