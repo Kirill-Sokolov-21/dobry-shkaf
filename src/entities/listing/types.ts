@@ -10,6 +10,7 @@ export type ListingStatus =
   | 'draft'
   | 'pending'
   | 'active'
+  | 'reserved'
   | 'completed'
   | 'rejected'
   | 'blocked'
@@ -29,6 +30,8 @@ export interface Listing {
   status?: ListingStatus;
   rejectionReason?: string;
   city: string;
+  /** Пункт, где удобно передать вещь (необязательно) */
+  collectionPointId?: string;
   userId: string;
   ownerName?: string;
   createdAt: string;
@@ -45,11 +48,19 @@ export interface CreateListingDto {
   images?: string[];
   exchangeType?: ListingExchangeType;
   pointsCost?: number;
-  status?: 'draft' | 'pending';
+  /** active — опубликовать (на сервере объявление сначала уходит на проверку) */
+  status?: 'draft' | 'pending' | 'active';
   city: string;
+  collectionPointId?: string;
+  /** Не используется: владелец — текущий пользователь (оставлено для совместимости с формами) */
+  userId?: string;
 }
 
-export type UpdateListingDto = Partial<CreateListingDto>;
+export type CreateDraftListingDto = Partial<Omit<CreateListingDto, 'status'>>;
+
+export type UpdateListingDto = Partial<
+  Omit<CreateListingDto, 'status'> & { status: ListingStatus; updatedAt: string }
+>;
 
 /** Объявление в том виде, как его отдаёт сервер (docs/openapi.yaml, схема Listing) */
 export interface ApiListing {
@@ -69,7 +80,9 @@ export interface ApiListing {
   status: ListingStatus;
   owner_id: number;
   owner_name: string;
+  collection_point_id?: number | null;
   created_at: string;
+  updated_at?: string;
   rejection_reason?: string;
 }
 

@@ -9,6 +9,7 @@ interface ApiPoint {
   address: string;
   description?: string;
   phone?: string;
+  email?: string;
   latitude: number;
   longitude: number;
   work_hours?: string;
@@ -36,6 +37,7 @@ function fromApi(point: ApiPoint): CollectionPoint {
     ),
     workingHours: point.work_hours || undefined,
     phone: point.phone || undefined,
+    email: point.email || undefined,
     hasRamp: point.has_ramp,
     hasParking: point.has_parking,
     allFormats: point.exchange_formats ?? [],
@@ -52,4 +54,17 @@ export async function getPointById(
 ): Promise<CollectionPoint> {
   const response = await http.get<ApiPoint>(`/points/${id}`);
   return fromApi(response.data);
+}
+
+// --- Избранные пункты ---
+
+export async function getFavoritePointIds(): Promise<string[]> {
+  const response = await http.get<number[]>('/me/favorite-points');
+  return response.data.map(String);
+}
+
+export async function setPointFavorite(pointId: string, favorite: boolean): Promise<void> {
+  const url = `/points/${pointId}/favorite`;
+  if (favorite) await http.put(url);
+  else await http.delete(url);
 }

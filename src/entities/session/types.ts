@@ -8,6 +8,9 @@ export interface User {
   email: string | null;
   email_confirmed: boolean;
   first_name: string;
+  last_name?: string;
+  birth_date?: string | null;
+  gender?: '' | 'female' | 'male';
   city: string;
   address: string;
   role: UserRole;
@@ -36,6 +39,9 @@ export interface LoginDto {
 
 export interface RegisterDto extends LoginDto {
   first_name: string;
+  last_name?: string;
+  birth_date?: string | null;
+  gender?: '' | 'female' | 'male';
   agree_personal_data: boolean;
 }
 

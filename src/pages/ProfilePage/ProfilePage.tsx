@@ -1,297 +1,367 @@
 import { useState } from 'react';
-import { Alert, Button, Chip } from '@mui/material';
+import type { ChangeEvent, FormEvent } from 'react';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+
+import { Alert, Button } from '@mui/material';
+
+import { Navigate } from 'react-router-dom';
 
 import {
-  cancelExchange,
-  confirmExchange,
-  getMyExchanges,
-  type Exchange,
-} from '../../entities/exchange/api.ts';
-import { getMyListings } from '../../entities/listing/api.ts';
-import type { ListingStatus } from '../../entities/listing/types.ts';
-import { getMyEco, getMyPoints } from '../../entities/session/api.ts';
-import { useAuth } from '../../entities/session/AuthProvider.tsx';
-import { ME_QUERY_KEY } from '../../entities/session/queryKeys.ts';
-import { getErrorMessage } from '../../shared/api/http.ts';
+  getOrCreateUserProfile,
+  updateUserProfile,
+} from '../../entities/user/api.ts';
 
+import type {
+  UserProfile,
+  UpdateUserProfileDto,
+} from '../../entities/user/types.ts';
+
+import { useAuth } from '../../features/auth/model/useAuth.ts';
+
+import { ProfileSidebar } from '../../widgets/ProfileSidebar/ProfileSidebar.tsx';
+
+import '../../shared/styles/account-page-container.css';
 import './ProfilePage.css';
 
-const levelNames = ['', 'Новичок', 'Эко-помощник', 'Эко-хранитель', 'Эко-герой'];
+type ProfileFormData = UpdateUserProfileDto;
 
-const roleNames: Record<string, string> = {
-  user: 'Участник',
-  volunteer: 'Волонтёр',
-  organizer: 'Организатор',
-  admin: 'Администратор',
-};
-
-const reasonNames: Record<string, string> = {
-  intake: 'Сдал вещи в пункт',
-  issue: 'Выдача в пункте',
-  exchange: 'Обмен',
-  admin: 'Начислено администратором',
-};
-
-const statusChips: Record<
-  ListingStatus,
-  { label: string; color: 'default' | 'success' | 'warning' | 'error' | 'info' }
-> = {
-  draft: { label: 'Черновик', color: 'default' },
-  pending: { label: 'На проверке', color: 'info' },
-  active: { label: 'Опубликовано', color: 'success' },
-  completed: { label: 'Отдано', color: 'default' },
-  rejected: { label: 'Отклонено', color: 'warning' },
-  blocked: { label: 'Заблокировано', color: 'error' },
-  archived: { label: 'Удалено', color: 'default' },
-};
-
-const LISTING_FILTERS: { key: string; label: string; statuses: ListingStatus[] | null }[] = [
-  { key: 'all', label: 'Все', statuses: null },
-  { key: 'draft', label: 'Черновики', statuses: ['draft'] },
-  { key: 'pending', label: 'На проверке', statuses: ['pending'] },
-  { key: 'rejected', label: 'Отклонённые', statuses: ['rejected', 'blocked'] },
-  { key: 'active', label: 'Опубликованные', statuses: ['active'] },
-  { key: 'completed', label: 'Отданные', statuses: ['completed'] },
-];
-
-function formatNumber(value: number, digits = 1) {
-  return value.toLocaleString('ru-RU', { maximumFractionDigits: digits });
+interface ProfileFormProps {
+  profile: UserProfile;
+  onLogout: () => Promise<void>;
+  updateAuthUser: (updates: {
+    firstName: string;
+    lastName: string;
+    email: string | null;
+  }) => void;
 }
 
-function ExchangeRow({ exchange, userId }: { exchange: Exchange; userId: number }) {
+function ProfileForm({
+  profile,
+  onLogout,
+  updateAuthUser,
+}: ProfileFormProps) {
   const queryClient = useQueryClient();
-  const iAmGiver = exchange.giver_id === userId;
-  const partner = iAmGiver ? exchange.receiver_name : exchange.giver_name;
-  const iConfirmed = iAmGiver ? exchange.confirmed_by_giver : exchange.confirmed_by_receiver;
-  const partnerConfirmed = iAmGiver ? exchange.confirmed_by_receiver : exchange.confirmed_by_giver;
 
-  const refresh = () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['my-exchanges'] }),
-      queryClient.invalidateQueries({ queryKey: ['my-listings'] }),
-      queryClient.invalidateQueries({ queryKey: ['my-points'] }),
-      queryClient.invalidateQueries({ queryKey: ['my-eco'] }),
-      queryClient.invalidateQueries({ queryKey: ['listings'] }),
-      queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY }),
-    ]);
+  const initialForm: ProfileFormData = {
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+    birthDate: profile.birthDate,
+    gender: profile.gender,
+    phone: profile.phone,
+    email: profile.email,
+  };
 
-  const confirmMutation = useMutation({
-    mutationFn: () => confirmExchange(exchange.id),
-    onSuccess: refresh,
+  const [form, setForm] = useState<ProfileFormData>(
+    () => initialForm,
+  );
+
+  const updateMutation = useMutation({
+    mutationFn: (data: UpdateUserProfileDto) =>
+      updateUserProfile(profile.id, data),
+
+    onSuccess: async (updatedProfile) => {
+      queryClient.setQueryData(
+        ['user-profile', profile.id],
+        updatedProfile,
+      );
+
+      updateAuthUser({
+        firstName: updatedProfile.firstName,
+        lastName: updatedProfile.lastName,
+        email: updatedProfile.email || null,
+      });
+    },
   });
-  const cancelMutation = useMutation({
-    mutationFn: () => cancelExchange(exchange.id),
-    onSuccess: refresh,
-  });
-  const error = confirmMutation.error ?? cancelMutation.error;
-  const busy = confirmMutation.isPending || cancelMutation.isPending;
 
-  let statusText = 'Ждём подтверждения от обоих';
-  if (exchange.status === 'completed') statusText = 'Обмен завершён';
-  else if (exchange.status === 'cancelled') statusText = 'Обмен отменён';
-  else if (iConfirmed) statusText = `Вы подтвердили, ждём: ${partner}`;
-  else if (partnerConfirmed) statusText = `${partner} уже подтвердил(а) — осталось вам`;
+  const isDirty =
+    JSON.stringify(form) !== JSON.stringify(initialForm);
+
+  const handleInputChange =
+    (
+      field: keyof ProfileFormData,
+    ) =>
+    (event: ChangeEvent<HTMLInputElement>) => {
+      updateMutation.reset();
+
+      setForm((current) => ({
+        ...current,
+        [field]: event.target.value,
+      }));
+    };
+
+  const handleSubmit = (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+
+    updateMutation.mutate(form);
+  };
 
   return (
-    <li className={`profile-exchange profile-exchange--${exchange.status}`}>
-      <div className="profile-exchange__main">
-        <Link to={`/listings/${exchange.listing_id}`} className="profile-exchange__title">
-          {exchange.listing_title}
-        </Link>
-        <span className="profile-exchange__meta">
-          {iAmGiver ? `Вы отдаёте → ${partner}` : `Вы получаете от ${partner}`}
-          {exchange.price_points ? ` · ${exchange.price_points} баллов` : ''}
-        </span>
-        <span className="profile-exchange__status">{statusText}</span>
-        {error && <Alert severity="error" sx={{ mt: 1 }}>{getErrorMessage(error)}</Alert>}
-      </div>
+    <>
+      <section className="profile-page account-page-container">
+        {/* Боковая панель */}
+        <ProfileSidebar
+          profile={profile}
+          activeSection="data"
+          onLogout={onLogout}
+        />
 
-      {exchange.status === 'in_progress' && (
-        <div className="profile-exchange__actions">
-          {!iConfirmed && (
-            <Button
-              variant="contained"
-              size="small"
-              disabled={busy}
-              onClick={() => confirmMutation.mutate()}
+        {/* Основное содержимое */}
+        <div className="profile-content">
+          <h2 className="profile-content__title">
+            Мои данные
+          </h2>
+
+          <form
+            className="profile-form"
+            onSubmit={handleSubmit}
+          >
+            {/* Имя */}
+            <label className="profile-field">
+              <span className="profile-field__label">
+                Имя
+              </span>
+
+              <input
+                type="text"
+                value={form.firstName}
+                onChange={handleInputChange('firstName')}
+                required
+                maxLength={100}
+              />
+            </label>
+
+            {/* Фамилия */}
+            <label className="profile-field">
+              <span className="profile-field__label">
+                Фамилия
+              </span>
+
+              <input
+                type="text"
+                value={form.lastName}
+                onChange={handleInputChange('lastName')}
+                required
+                maxLength={100}
+              />
+            </label>
+
+            {/* Дата рождения */}
+            <label className="profile-field">
+              <span className="profile-field__label">
+                Дата рождения
+              </span>
+
+              <input
+                type="date"
+                value={form.birthDate}
+                onChange={handleInputChange('birthDate')}
+                max={new Date().toISOString().slice(0, 10)}
+              />
+            </label>
+
+            {/* ID */}
+            <label className="profile-field">
+              <span className="profile-field__label">
+                ID для пункта приёма
+              </span>
+
+              <input
+                type="text"
+                value={profile.vkId ? `${profile.id} · VK ${profile.vkId}` : profile.id}
+                readOnly
+                className="profile-field__readonly"
+              />
+            </label>
+
+            {/* Пол */}
+            <fieldset className="profile-field profile-field--gender">
+              <legend className="profile-field__label">
+                Пол
+              </legend>
+
+              <div className="profile-gender">
+                <label className="profile-gender__option">
+                  <input
+                    type="radio"
+                    name="gender"
+                    value="female"
+                    checked={form.gender === 'female'}
+                    onChange={() => {
+                      updateMutation.reset();
+
+                      setForm((current) => ({
+                        ...current,
+                        gender: 'female',
+                      }));
+                    }}
+                  />
+
+                  <span>Женский</span>
+                </label>
+
+                <label className="profile-gender__option">
+                  <input
+                    type="radio"
+                    name="gender"
+                    value="male"
+                    checked={form.gender === 'male'}
+                    onChange={() => {
+                      updateMutation.reset();
+
+                      setForm((current) => ({
+                        ...current,
+                        gender: 'male',
+                      }));
+                    }}
+                  />
+
+                  <span>Мужской</span>
+                </label>
+              </div>
+            </fieldset>
+
+            {/* Телефон */}
+            <label className="profile-field">
+              <span className="profile-field__label">
+                Номер телефона
+              </span>
+
+              <input
+                type="tel"
+                placeholder="Введите номер телефона"
+                value={form.phone}
+                onChange={handleInputChange('phone')}
+                maxLength={30}
+              />
+            </label>
+
+            {/* Email */}
+            <label className="profile-field">
+              <span className="profile-field__label">
+                E-mail
+              </span>
+
+              <input
+                type="email"
+                placeholder="Введите электронную почту"
+                value={form.email}
+                onChange={handleInputChange('email')}
+                maxLength={254}
+              />
+            </label>
+
+            {updateMutation.isError && (
+              <Alert severity="error">
+                Не удалось сохранить изменения. Попробуйте ещё раз.
+              </Alert>
+            )}
+
+            {updateMutation.isSuccess && (
+              <Alert severity="success">
+                Данные успешно сохранены.
+              </Alert>
+            )}
+
+            <button
+              type="submit"
+              className="profile-save-button"
+              disabled={!isDirty || updateMutation.isPending}
             >
-              {iAmGiver ? 'Я передал вещь' : 'Я получил вещь'}
-            </Button>
-          )}
-          <Button size="small" color="inherit" disabled={busy} onClick={() => cancelMutation.mutate()}>
-            Отменить
-          </Button>
+              {updateMutation.isPending
+                ? 'Сохранение...'
+                : 'Сохранить'}
+            </button>
+
+            <p className="profile-form__note">
+              Изменения сохраняются в тестовую базу проекта.
+            </p>
+          </form>
         </div>
-      )}
-    </li>
+      </section>
+    </>
   );
 }
 
 export function ProfilePage() {
-  const { user } = useAuth();
+  const {
+    user,
+    isLoading: isAuthLoading,
+    logout,
+    updateUser,
+  } = useAuth();
 
-  const points = useQuery({ queryKey: ['my-points'], queryFn: getMyPoints });
-  const eco = useQuery({ queryKey: ['my-eco'], queryFn: getMyEco });
-  const exchanges = useQuery({ queryKey: ['my-exchanges'], queryFn: getMyExchanges });
-  const listings = useQuery({ queryKey: ['my-listings'], queryFn: getMyListings });
-  const [listingFilter, setListingFilter] = useState('all');
+  const profileQuery = useQuery({
+    queryKey: ['user-profile', user?.id],
+    enabled: Boolean(user),
+    retry: false,
 
-  if (!user) {
-    return null;
+    queryFn: () => {
+      if (!user) {
+        throw new Error('Пользователь не авторизован.');
+      }
+
+      return getOrCreateUserProfile({
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        avatar: user.avatar,
+      });
+    },
+  });
+
+  // Ожидаем восстановления авторизации после перезагрузки страницы.
+  if (isAuthLoading) {
+    return (
+      <div className="profile-state" role="status">
+        Восстанавливаем авторизацию...
+      </div>
+    );
   }
 
-  const openExchanges = (exchanges.data ?? []).filter((item) => item.status === 'in_progress');
-  const pastExchanges = (exchanges.data ?? []).filter((item) => item.status !== 'in_progress');
+  // Если пользователь не авторизован, перенаправляем на главную.
+  if (!user) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (profileQuery.isPending) {
+    return (
+      <div className="profile-state" role="status">
+        Загружаем данные пользователя...
+      </div>
+    );
+  }
+
+  if (profileQuery.isError) {
+    return (
+      <div className="profile-state">
+        <Alert severity="error">
+          Не удалось загрузить данные пользователя.
+          {' '}
+          {profileQuery.error instanceof Error
+            ? profileQuery.error.message
+            : ''}
+        </Alert>
+
+        <Button
+          variant="contained"
+          onClick={() => void profileQuery.refetch()}
+        >
+          Попробовать снова
+        </Button>
+      </div>
+    );
+  }
 
   return (
-    <section className="profile-page">
-      <header className="profile-hero">
-        <div className="profile-hero__avatar">{user.first_name.slice(0, 1).toUpperCase()}</div>
-        <div>
-          <h1>{user.first_name}</h1>
-          <p className="profile-hero__meta">
-            {roleNames[user.role]} · {user.phone ?? 'вход через VK'} · ваш ID для пункта приёма: <strong>{user.id}</strong>
-          </p>
-        </div>
-      </header>
-
-      <div className="profile-stats">
-        <div className="profile-stat profile-stat--accent">
-          <span className="profile-stat__value">{points.data?.balance ?? user.points_balance}</span>
-          <span className="profile-stat__label">эко-баллов</span>
-        </div>
-        <div className="profile-stat">
-          <span className="profile-stat__value">{formatNumber(eco.data?.textile_kg ?? 0)} кг</span>
-          <span className="profile-stat__label">вещей получили вторую жизнь</span>
-        </div>
-        <div className="profile-stat">
-          <span className="profile-stat__value">{formatNumber(eco.data?.co2_kg ?? 0)} кг</span>
-          <span className="profile-stat__label">меньше выбросов CO₂</span>
-        </div>
-        <div className="profile-stat">
-          <span className="profile-stat__value">{formatNumber(eco.data?.water_l ?? 0, 0)} л</span>
-          <span className="profile-stat__label">сэкономлено воды</span>
-        </div>
-        <div className="profile-stat">
-          <span className="profile-stat__value">{levelNames[eco.data?.level ?? 1]}</span>
-          <span className="profile-stat__label">уровень {eco.data?.level ?? 1} из 4</span>
-        </div>
-      </div>
-
-      <div className="profile-columns">
-        <div className="profile-block">
-          <h2>Обмены</h2>
-          {exchanges.isPending && <p>Загружаем...</p>}
-          {exchanges.isError && <Alert severity="error">{getErrorMessage(exchanges.error)}</Alert>}
-          {exchanges.data && exchanges.data.length === 0 && (
-            <p className="profile-empty">
-              Пока нет обменов. Найдите вещь в <Link to="/listings">каталоге</Link> и нажмите «Хочу забрать».
-            </p>
-          )}
-          {openExchanges.length > 0 && (
-            <ul className="profile-list">
-              {openExchanges.map((exchange) => (
-                <ExchangeRow key={exchange.id} exchange={exchange} userId={user.id} />
-              ))}
-            </ul>
-          )}
-          {pastExchanges.length > 0 && (
-            <>
-              <h3>История</h3>
-              <ul className="profile-list">
-                {pastExchanges.map((exchange) => (
-                  <ExchangeRow key={exchange.id} exchange={exchange} userId={user.id} />
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-
-        <div className="profile-block">
-          <div className="profile-block__heading">
-            <h2>Мои объявления</h2>
-            <Button component={Link} to="/listings/create" variant="outlined" size="small">
-              Создать
-            </Button>
-          </div>
-          {listings.isPending && <p>Загружаем...</p>}
-          {listings.isError && <Alert severity="error">{getErrorMessage(listings.error)}</Alert>}
-          {listings.data && listings.data.length === 0 && (
-            <p className="profile-empty">Вы ещё не создавали объявлений.</p>
-          )}
-          {listings.data && listings.data.length > 0 && (
-            <>
-              <div className="profile-filters">
-                {LISTING_FILTERS.map((filter) => {
-                  const count = listings.data.filter(
-                    (listing) => !filter.statuses || filter.statuses.includes(listing.status ?? 'pending'),
-                  ).length;
-                  if (filter.statuses && count === 0) return null;
-                  return (
-                    <Chip
-                      key={filter.key}
-                      size="small"
-                      label={`${filter.label} ${count}`}
-                      onClick={() => setListingFilter(filter.key)}
-                      color={listingFilter === filter.key ? 'primary' : 'default'}
-                      variant={listingFilter === filter.key ? 'filled' : 'outlined'}
-                    />
-                  );
-                })}
-              </div>
-              <ul className="profile-list">
-                {listings.data
-                  .filter((listing) => {
-                    const filter = LISTING_FILTERS.find((item) => item.key === listingFilter);
-                    return !filter?.statuses || filter.statuses.includes(listing.status ?? 'pending');
-                  })
-                  .map((listing) => {
-                    const chip = statusChips[listing.status ?? 'pending'];
-                    const editable = ['draft', 'pending', 'rejected', 'active'].includes(listing.status ?? '');
-                    return (
-                      <li key={listing.id} className="profile-listing">
-                        <div className="profile-listing__main">
-                          <Link to={`/listings/${listing.id}`}>{listing.title}</Link>
-                          {listing.rejectionReason && (
-                            <span className="profile-listing__reason">Причина: {listing.rejectionReason}</span>
-                          )}
-                        </div>
-                        <div className="profile-listing__side">
-                          <Chip size="small" label={chip.label} color={chip.color} />
-                          {editable && (
-                            <Link to={`/listings/${listing.id}/edit`} className="profile-listing__edit">
-                              {listing.status === 'draft' ? 'Дописать' : listing.status === 'rejected' ? 'Исправить' : 'Изменить'}
-                            </Link>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-              </ul>
-            </>
-          )}
-
-          <h2 className="profile-block__spaced">История баллов</h2>
-          {points.data && points.data.history.length === 0 && (
-            <p className="profile-empty">Баллы начисляются за сдачу вещей в пункт и за вещи, отданные за баллы.</p>
-          )}
-          {points.data && points.data.history.length > 0 && (
-            <ul className="profile-list">
-              {points.data.history.map((operation, index) => (
-                <li key={`${operation.created_at}-${index}`} className="profile-points">
-                  <span>{reasonNames[operation.reason] ?? operation.reason}</span>
-                  <span className={operation.amount > 0 ? 'profile-points__plus' : 'profile-points__minus'}>
-                    {operation.amount > 0 ? '+' : ''}
-                    {operation.amount}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </section>
+    <ProfileForm
+      key={profileQuery.data.id}
+      profile={profileQuery.data}
+      onLogout={logout}
+      updateAuthUser={updateUser}
+    />
   );
 }

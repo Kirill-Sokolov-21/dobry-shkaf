@@ -17,6 +17,8 @@ import { RegisterPage } from '../../pages/AuthPage/RegisterPage.tsx';
 import { ProfilePage } from '../../pages/ProfilePage/ProfilePage.tsx';
 import { ChatsPage } from '../../pages/ChatsPage/ChatsPage.tsx';
 import { FavoritesPage } from '../../pages/FavoritesPage/FavoritesPage.tsx';
+import { MyListingsPage } from '../../pages/MyListingsPage/MyListingsPage.tsx';
+import { ProfileAchievementsPage, ProfileExchangesPage } from '../../pages/ProfilePage/ProfileActivityPages.tsx';
 import { RoleRequestPage } from '../../pages/RoleRequestPage/RoleRequestPage.tsx';
 import { NotFoundPage } from '../../pages/NotFoundPage/NotFoundPage.tsx';
 import {
@@ -61,8 +63,12 @@ export const router = createBrowserRouter([
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
       { path: 'profile', element: authed(<ProfilePage />) },
+      { path: 'profile/listings', element: authed(<MyListingsPage />) },
+      { path: 'profile/favorites', element: authed(<FavoritesPage />) },
+      { path: 'profile/achievements', element: authed(<ProfileAchievementsPage />) },
+      { path: 'profile/exchanges', element: authed(<ProfileExchangesPage />) },
       { path: 'chats', element: authed(<ChatsPage />) },
-      { path: 'favorites', element: authed(<FavoritesPage />) },
+      { path: 'favorites', element: <Navigate to="/profile/favorites" replace /> },
       { path: 'role-request', element: authed(<RoleRequestPage />) },
       { path: 'chats/:id', element: authed(<ChatsPage />) },
 

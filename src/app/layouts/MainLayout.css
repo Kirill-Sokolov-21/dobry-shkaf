@@ -322,3 +322,9 @@
     padding: 24px 16px;
   }
 }
+
+.header-login {
+  border: none;
+  font-size: 15px;
+  cursor: pointer;
+}

@@ -22,11 +22,15 @@ import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import PeopleOutlineRoundedIcon from '@mui/icons-material/PeopleOutlineRounded';
 import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined';
 import FavoriteBorderRoundedIcon from '@mui/icons-material/FavoriteBorderRounded';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, Route, Routes, useLocation, useNavigate, type Location } from 'react-router-dom';
 
 import { useAuth } from '../../entities/session/AuthProvider.tsx';
 import { useRole } from '../../entities/session/RoleProvider.tsx';
 import { ROLE_HOME, ROLE_LABELS, type ViewRole } from '../../entities/session/roles.ts';
+import { EditListingPage } from '../../pages/EditListingPage/EditListingPage.tsx';
+import { ListingDetailsPage } from '../../pages/ListingDetailsPage/ListingDetailsPage.tsx';
+import { MyListingsPage } from '../../pages/MyListingsPage/MyListingsPage.tsx';
+import { LoginModal } from '../../features/auth/ui/LoginModal/LoginModal.tsx';
 import { NotificationBell } from '../../features/notifications/NotificationBell.tsx';
 import { VkCallbackHandler } from '../../features/vk-auth/VkCallbackHandler.tsx';
 import './MainLayout.css';
@@ -94,12 +98,16 @@ function AccountMenu() {
   const { role, roles, setRole } = useRole();
   const navigate = useNavigate();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
 
   if (!user) {
     return (
-      <NavLink to="/login" className="header-login">
-        Войти
-      </NavLink>
+      <>
+        <button type="button" className="header-login" onClick={() => setLoginOpen(true)}>
+          Войти
+        </button>
+        <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
+      </>
     );
   }
 
@@ -172,7 +180,7 @@ function AccountMenu() {
         <MenuItem
           onClick={() => {
             close();
-            navigate('/favorites');
+            navigate('/profile/favorites');
           }}
         >
           Избранное
@@ -223,6 +231,30 @@ function UserHeaderCenter() {
   );
 }
 
+/**
+ * Редактирование объявления открывается модальным окном поверх страницы, с которой пришли
+ * (state.backgroundLocation): под окном остаётся карточка объявления или список «Мои объявления».
+ */
+function PageOutlet() {
+  const location = useLocation();
+  const backgroundLocation = (location.state as { backgroundLocation?: Location } | null)?.backgroundLocation;
+
+  if (!backgroundLocation) {
+    return <Outlet />;
+  }
+  return (
+    <>
+      <Routes location={backgroundLocation}>
+        <Route path="/listings/:id" element={<ListingDetailsPage />} />
+        <Route path="/profile/listings" element={<MyListingsPage />} />
+      </Routes>
+      <Routes>
+        <Route path="/listings/:id/edit" element={<EditListingPage />} />
+      </Routes>
+    </>
+  );
+}
+
 export function MainLayout() {
   const { user } = useAuth();
   const { role } = useRole();
@@ -253,12 +285,12 @@ export function MainLayout() {
                 <MapOutlinedIcon />
               </NavLink>
               {user && (
-                <NavLink to="/profile" className={iconClass} title="Экотрекер" aria-label="Экотрекер">
+                <NavLink to="/profile/achievements" className={iconClass} title="Экотрекер" aria-label="Экотрекер">
                   <SpaOutlinedIcon />
                 </NavLink>
               )}
               {user && (
-                <NavLink to="/favorites" className={iconClass} title="Избранное" aria-label="Избранное">
+                <NavLink to="/profile/favorites" className={iconClass} title="Избранное" aria-label="Избранное">
                   <FavoriteBorderRoundedIcon />
                 </NavLink>
               )}
@@ -276,7 +308,7 @@ export function MainLayout() {
 
       <main className="app-content">
         <VkCallbackHandler />
-        <Outlet />
+        <PageOutlet />
       </main>
 
       <footer className="app-footer">Добрый Шкаф — вещи получают вторую жизнь</footer>

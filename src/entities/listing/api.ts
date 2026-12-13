@@ -2,6 +2,7 @@ import { http } from '../../shared/api/http.ts';
 import type {
   ApiCategory,
   ApiListing,
+  CreateDraftListingDto,
   CreateListingDto,
   Listing,
   UpdateListingDto,
@@ -25,9 +26,11 @@ function fromApi(listing: ApiListing): Listing {
     status: listing.status,
     rejectionReason: listing.rejection_reason,
     city: listing.city,
+    collectionPointId: listing.collection_point_id ? String(listing.collection_point_id) : undefined,
     userId: String(listing.owner_id),
     ownerName: listing.owner_name,
     createdAt: listing.created_at,
+    updatedAt: listing.updated_at,
   };
 }
 
@@ -46,7 +49,7 @@ export function getCategories(): Promise<ApiCategory[]> {
   return categoriesPromise;
 }
 
-async function toApi(data: UpdateListingDto) {
+async function toApi(data: UpdateListingDto | CreateListingDto) {
   const payload: Record<string, unknown> = {};
 
   if (data.title !== undefined) payload.title = data.title;
@@ -55,7 +58,11 @@ async function toApi(data: UpdateListingDto) {
   if (data.condition !== undefined) payload.condition = data.condition;
   if (data.city !== undefined) payload.city = data.city;
   if (data.images !== undefined) payload.photos = data.images;
-  if (data.status !== undefined) payload.status = data.status;
+  // «Опубликовать» на сервере = отправить на проверку модератору
+  if (data.status !== undefined) payload.status = data.status === 'active' ? 'pending' : data.status;
+  if (data.collectionPointId !== undefined) {
+    payload.collection_point_id = data.collectionPointId ? Number(data.collectionPointId) : null;
+  }
 
   if (data.exchangeType !== undefined) {
     payload.deal_type = data.exchangeType;
@@ -83,7 +90,9 @@ export async function getListings(): Promise<Listing[]> {
   return response.data.map(fromApi);
 }
 
-export async function getMyListings(): Promise<Listing[]> {
+/** Мои объявления в любом статусе. userId не нужен — сервер знает, кто я (оставлен для совместимости) */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function getMyListings(_userId?: string): Promise<Listing[]> {
   const response = await http.get<ApiListing[]>('/me/listings', {
     params: { page_size: CATALOG_PAGE_SIZE },
   });
@@ -107,6 +116,24 @@ export async function createListing(
 ): Promise<Listing> {
   const response = await http.post<ApiListing>('/listings', await toApi(data));
   return fromApi(response.data);
+}
+
+/** Черновик: можно сохранить с незаполненными полями и дописать позже */
+export async function createDraftListing(data: CreateDraftListingDto): Promise<Listing> {
+  return createListing({
+    title: data.title?.trim() ?? '',
+    description: data.description?.trim() ?? '',
+    category: data.category ?? '',
+    subcategory: data.subcategory,
+    size: data.size ?? '',
+    condition: data.condition as CreateListingDto['condition'],
+    images: data.images ?? [],
+    exchangeType: data.exchangeType ?? 'free',
+    pointsCost: data.pointsCost,
+    city: data.city?.trim() ?? '',
+    collectionPointId: data.collectionPointId,
+    status: 'draft',
+  });
 }
 
 interface UploadImagesResponse {

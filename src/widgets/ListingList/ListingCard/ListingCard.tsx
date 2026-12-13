@@ -1,6 +1,3 @@
-
-import { useFavorites } from '../../../features/favorites/useFavorites.ts';
-
 import {
   Card,
   CardMedia,
@@ -11,6 +8,8 @@ import {
 import { Link } from 'react-router-dom';
 
 import type { Listing } from '../../../entities/listing/types.ts';
+
+import { useListingFavorites } from '../../../entities/listing/model/useListingFavorites.ts';
 
 import './ListingCard.css';
 
@@ -25,8 +24,9 @@ const exchangeTypeLabels: Record<string, string> = {
 };
 
 export function ListingCard({ listing }: ListingCardProps) {
-  const favorites = useFavorites();
-  const isFavorite = favorites.isFavorite(listing.id);
+  const { isFavorite, toggleFavorite } = useListingFavorites();
+
+  const favorite = isFavorite(listing.id);
 
   const coverImage = listing.images?.[0];
 
@@ -134,21 +134,21 @@ export function ListingCard({ listing }: ListingCardProps) {
 
         <IconButton
           className={`listing-card__favorite ${
-            isFavorite ? 'listing-card__favorite--active' : ''
+            favorite ? 'listing-card__favorite--active' : ''
           }`}
           aria-label={
-            isFavorite
+            favorite
               ? 'Убрать из избранного'
               : 'Добавить в избранное'
           }
-          aria-pressed={isFavorite}
-          onClick={() => favorites.toggle(listing)}
+          aria-pressed={favorite}
+          onClick={() => toggleFavorite(listing.id)}
         >
           <svg
             viewBox="0 0 24 24"
             width="20"
             height="20"
-            fill={isFavorite ? 'currentColor' : 'none'}
+            fill={favorite ? 'currentColor' : 'none'}
             stroke="currentColor"
             strokeWidth="1.8"
             strokeLinecap="round"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
@@ -10,7 +10,7 @@ import {
   TextField,
 } from '@mui/material';
 
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import { getListings } from '../../entities/listing/api.ts';
 
@@ -19,6 +19,8 @@ import {
   getListingSubcategoryOptions,
   listingConditionOptions,
 } from '../../entities/listing/constants.ts';
+
+import { CreateListingPage } from '../CreateListingPage/CreateListingPage.tsx';
 
 import { ListingList } from '../../widgets/ListingList/ListingList.tsx';
 
@@ -58,6 +60,28 @@ export function ListingsPage() {
 }
 
 function ListingsPageContent({ initialQuery }: { initialQuery: string }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+
+  // Сохраняем ID автора для фильтрации при первом открытии
+  const [authorId] = useState<string | null>(
+    () => searchParams.get('userId'),
+  );
+
+  // Удаляем userId из адресной строки после его получения
+  useEffect(() => {
+    if (!searchParams.has('userId')) {
+      return;
+    }
+
+    const nextSearchParams = new URLSearchParams(searchParams);
+
+    nextSearchParams.delete('userId');
+
+    setSearchParams(nextSearchParams, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   const {
     data: listings,
     isPending,
@@ -77,6 +101,14 @@ function ListingsPageContent({ initialQuery }: { initialQuery: string }) {
 
   const allListings = listings ?? [];
 
+  // В публичном каталоге показываем только опубликованные
+  // и зарезервированные объявления.
+  const publicListings = allListings.filter(
+    (listing) =>
+      listing.status === 'active' ||
+      listing.status === 'reserved',
+  );
+
   const categoryOptions = [
     { value: 'all', label: 'Все категории' },
     ...listingCategoryOptions,
@@ -84,7 +116,7 @@ function ListingsPageContent({ initialQuery }: { initialQuery: string }) {
 
   const sizeOptions = Array.from(
     new Set(
-      allListings
+      publicListings
         .map((listing) => listing.size)
         .filter((size): size is string => Boolean(size)),
     ),
@@ -122,7 +154,7 @@ function ListingsPageContent({ initialQuery }: { initialQuery: string }) {
     setIsFiltersOpen(false);
   };
 
-  const filteredListings = allListings.filter((listing) => {
+  const filteredListings = publicListings.filter((listing) => {
     const query = appliedFilters.searchQuery.trim().toLowerCase();
 
     const matchesSearch =
@@ -152,8 +184,11 @@ function ListingsPageContent({ initialQuery }: { initialQuery: string }) {
       appliedFilters.exchangeType === 'all' ||
       (listing.exchangeType ?? 'free') ===
         appliedFilters.exchangeType;
+    const matchesAuthor =
+      !authorId || listing.userId === authorId;
 
     return (
+      matchesAuthor &&
       matchesSearch &&
       matchesCategory &&
       matchesSubcategory &&
@@ -365,9 +400,8 @@ function ListingsPageContent({ initialQuery }: { initialQuery: string }) {
           </span>
 
           <Button
-            component={Link}
-            to="/listings/create"
             variant="contained"
+            onClick={() => setIsCreateDialogOpen(true)}
           >
             Создать объявление
           </Button>
@@ -383,19 +417,24 @@ function ListingsPageContent({ initialQuery }: { initialQuery: string }) {
           </p>
         )}
 
-        {!isPending && !isError && allListings.length === 0 && (
+        {!isPending && !isError && publicListings.length === 0 && (
           <p>Пока нет доступных объявлений.</p>
         )}
 
         {!isPending &&
           !isError &&
-          allListings.length > 0 &&
+          publicListings.length > 0 &&
           (filteredListings.length > 0 ? (
             <ListingList listings={filteredListings} />
           ) : (
             <p>По вашему запросу ничего не найдено.</p>
           ))}
       </div>
+
+      <CreateListingPage
+        open={isCreateDialogOpen}
+        onClose={() => setIsCreateDialogOpen(false)}
+      />
     </section>
   );
 }

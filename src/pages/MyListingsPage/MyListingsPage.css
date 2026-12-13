@@ -1,0 +1,603 @@
+
+/* Страница */
+
+.my-listings-page,
+.my-listings-page * {
+  box-sizing: border-box;
+}
+
+.my-listings-page {
+  display: grid;
+  grid-template-columns: 177px minmax(0, 940px);
+  align-items: start;
+  column-gap: 140px;
+  min-height: 700px;
+  background: #f8fafb;
+}
+
+/* Основное содержимое */
+
+.my-listings-content {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  max-width: 940px;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.my-listings-title {
+  display: flex;
+  align-items: flex-end;
+
+  width: 100%;
+  height: 32px;
+  margin: 0;
+
+  color: #212121;
+  font-family: 'HSE Sans', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+/* Вкладки и кнопка создания */
+
+.my-listings-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+
+  width: 100%;
+  min-height: 48px;
+}
+
+.my-listings-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  width: 564px;
+  max-width: 100%;
+  height: 48px;
+  flex: 0 1 564px;
+}
+
+.my-listings-tab {
+  position: relative;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  height: 48px;
+  padding: 0 20px;
+  flex: 0 0 auto;
+
+  border: none;
+  background: transparent;
+  color: #49454f;
+
+  font-family: 'Gilroy', sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0.1px;
+  white-space: nowrap;
+
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.my-listings-tab:nth-child(1) {
+  width: 164px;
+}
+
+.my-listings-tab:nth-child(2) {
+  width: 128px;
+}
+
+.my-listings-tab:nth-child(3) {
+  width: 104px;
+}
+
+.my-listings-tab:hover {
+  color: #00695c;
+}
+
+.my-listings-tab--active {
+  color: #1c1b1f;
+}
+
+.my-listings-tab--active::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+
+  height: 2px;
+  background: #00695c;
+  content: '';
+}
+
+.my-listings-create-button.MuiButton-root {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 154px;
+  min-width: 154px;
+  height: 48px;
+  flex: 0 0 154px;
+  padding: 12px;
+
+  gap: 10px;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #000000;
+
+  font-family: 'HSE Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  text-transform: none;
+  white-space: nowrap;
+
+  box-shadow: none;
+}
+
+.my-listings-create-button.MuiButton-root:hover {
+  background: #f2ffc5;
+  box-shadow: none;
+}
+
+.my-listings-create-button .MuiButton-startIcon {
+  display: inline-flex;
+  flex: 0 0 24px;
+  justify-content: center;
+  margin: 0;
+  color: #2d264b;
+}
+
+.my-listings-create-button .MuiButton-startIcon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.my-listings-create-button.MuiButton-root:hover {
+  background: #f2ffc5;
+  box-shadow: none;
+}
+
+.my-listings-create-button .MuiButton-startIcon {
+  margin: 0;
+  color: #2d264b;
+}
+
+.my-listings-create-button .MuiButton-startIcon svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Сетка карточек */
+
+.my-listings-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  column-gap: 20px;
+  row-gap: 35px;
+  width: 100%;
+}
+
+/* Карточка */
+
+.my-listing-card {
+  display: flex;
+  min-width: 0;
+  min-height: 322px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+
+  padding: 10px 15px;
+
+  border-radius: 20px;
+  background: #ffffff;
+}
+
+/* Фотография */
+
+.my-listing-card__image-wrapper {
+  position: relative;
+
+  width: 100%;
+  height: 180px;
+  flex: 0 0 180px;
+
+  overflow: hidden;
+  border-radius: 12px;
+  background: #f3f3f3;
+}
+
+.my-listing-card__image-link {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.my-listing-card__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease;
+}
+
+.my-listing-card__image-link:hover .my-listing-card__image {
+  transform: scale(1.03);
+}
+
+.my-listing-card__image-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 100%;
+  height: 100%;
+
+  background: #f3f3f3;
+  color: #858d8b;
+  font-family: 'Gilroy', sans-serif;
+  font-size: 13px;
+}
+
+/* Бейдж формата передачи */
+
+.my-listing-card__exchange-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  min-width: 83px;
+  height: 20px;
+  padding: 0 5px;
+
+  border-radius: 15px;
+  color: #000000;
+
+  font-family: 'Gilroy', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: center;
+
+  pointer-events: none;
+}
+
+.my-listing-card__exchange-badge--free {
+  background: rgb(108 114 235 / 30%);
+}
+
+.my-listing-card__exchange-badge--points {
+  background: rgb(0 105 92 / 30%);
+}
+
+.my-listing-card__exchange-badge--barter {
+  background: rgb(242 255 197 / 85%);
+}
+
+/* Меню дополнительных действий */
+
+.my-listing-card__menu-button.MuiIconButton-root {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+
+  border-radius: 50%;
+  background: rgb(255 255 255 / 90%);
+  color: #212121;
+}
+
+.my-listing-card__menu-button.MuiIconButton-root:hover {
+  background: #f2ffc5;
+}
+
+.my-listing-card__menu-button svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Название и город */
+
+.my-listing-card__content-link {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.my-listing-card__content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.my-listing-card__title {
+  display: block;
+  overflow: hidden;
+
+  width: 100%;
+  height: 30px;
+  margin: 0;
+
+  color: #000000;
+  font-family: 'Gilroy', sans-serif;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 30px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-listing-card__city-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 12px;
+  gap: 4px;
+}
+
+.my-listing-card__city-row svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  color: #2d264b;
+}
+
+.my-listing-card__city {
+  display: block;
+  overflow: hidden;
+
+  color: #282828;
+  font-family: 'Gilroy', sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-listing-card__reserved {
+  width: fit-content;
+  margin-top: 3px;
+  color: #8a6200;
+  font-family: 'Gilroy', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+}
+
+/* Разделитель */
+
+.my-listing-card__divider {
+  width: 100%;
+  height: 0;
+  flex: 0 0 0;
+
+  border-top: 1px solid #c7c7c7;
+}
+
+/* Кнопки действий */
+
+.my-listing-card__actions {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  gap: 25px;
+  margin-top: auto;
+}
+
+.my-listing-card__action-button.MuiButton-root {
+  height: 40px;
+  min-width: 0;
+  padding: 0 10px;
+
+  border-radius: 20px;
+
+  font-family: 'HSE Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  text-transform: none;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.my-listing-card__edit-button.MuiButton-root {
+  width: 105px;
+  min-width: 105px;
+  flex: 0 0 105px;
+
+  color: #00695c;
+}
+
+.my-listing-card__edit-button.MuiButton-root:hover {
+  background: #f2ffc5;
+}
+
+.my-listing-card__primary-button.MuiButton-root {
+  width: 135px;
+  min-width: 135px;
+  flex: 0 0 135px;
+
+  background: #00695c;
+  color: #ffffff;
+}
+
+.my-listing-card__primary-button.MuiButton-root:hover {
+  background: #00574d;
+  box-shadow: none;
+}
+
+.my-listing-card__primary-button--wide.MuiButton-root {
+  width: auto;
+  min-width: 180px;
+  flex: 1 1 auto;
+  padding: 0 14px;
+}
+
+.my-listing-card__publication-error {
+  margin-top: 2px;
+}
+
+/* Пустое состояние */
+
+.my-listings-empty {
+  display: flex;
+  min-height: 280px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  padding: 32px;
+
+  border-radius: 20px;
+  background: #ffffff;
+  text-align: center;
+}
+
+.my-listings-empty h2 {
+  margin: 0 0 12px;
+  color: #202020;
+  font-family: 'HSE Sans', sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.my-listings-empty p {
+  margin: 0 0 20px;
+  color: #858d8b;
+  font-family: 'Gilroy', sans-serif;
+  font-size: 14px;
+}
+
+.my-listings-empty__button.MuiButton-root {
+  border-radius: 20px;
+  background: #00695c;
+  font-family: 'HSE Sans', sans-serif;
+  text-transform: none;
+}
+
+/* Загрузка и ошибки */
+
+.my-listings-state {
+  max-width: 940px;
+  margin: 120px auto;
+  padding: 24px;
+}
+
+/* Адаптивность */
+
+@media (max-width: 1300px) {
+  .my-listings-page {
+    grid-template-columns: 177px minmax(0, 1fr);
+    column-gap: clamp(32px, 7vw, 100px);
+  }
+}
+
+.my-listings-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 1270px) {
+  .my-listings-grid {
+    grid-template-columns: repeat(2, minmax(0, 300px));
+  }
+}
+
+@media (max-width: 900px) {
+  .my-listings-page {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+  }
+
+  .my-listings-content {
+    width: 100%;
+  }
+
+  .my-listings-grid {
+    grid-template-columns: repeat(2, minmax(0, 300px));
+  }
+}
+
+@media (max-width: 760px) {
+  .my-listings-toolbar {
+    height: auto;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .my-listings-tabs {
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 680px) {
+  
+  .my-listings-toolbar {
+    height: auto;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .my-listings-tabs {
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+
+  .my-listings-tab {
+    flex-shrink: 0;
+  }
+
+  .my-listings-grid {
+    grid-template-columns: minmax(0, 300px);
+    justify-content: center;
+  }
+}
+
+/* Статус модерации на карточке */
+
+.my-listing-card__moderation {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: #e3f2fd;
+  color: #0d47a1;
+  font-size: 12px;
+}
+
+.my-listing-card__moderation--rejected,
+.my-listing-card__moderation--blocked {
+  background: #fdecea;
+  color: #b42318;
+}

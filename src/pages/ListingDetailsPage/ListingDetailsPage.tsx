@@ -1,3 +1,4 @@
+
 import {
   Alert,
   Button,
@@ -15,62 +16,65 @@ import {
 
 import { useState } from 'react';
 
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import {
   deleteListing,
   getListingById,
 } from '../../entities/listing/api.ts';
 
-import { getListingCategoryLabel, getListingConditionLabel} from '../../entities/listing/constants.ts';
-import type { ListingStatus } from '../../entities/listing/types.ts';
+import { getPointById } from '../../entities/collection-point/api.ts';
+
+import {
+  getListingCategoryLabel,
+  getListingConditionLabel,
+} from '../../entities/listing/constants.ts';
+
+import type { ListingExchangeType, ListingStatus } from '../../entities/listing/types.ts';
 import { startExchange } from '../../entities/exchange/api.ts';
-import { startChat } from '../../entities/chat/api.ts';
-import { useAuth } from '../../entities/session/AuthProvider.tsx';
+import { sendMessage, startChat } from '../../entities/chat/api.ts';
 import { ComplaintButton } from '../../features/complaints/ComplaintButton.tsx';
 import { getErrorMessage } from '../../shared/api/http.ts';
 
+import { useListingFavorites } from '../../entities/listing/model/useListingFavorites.ts';
+
+import { useAuth } from '../../features/auth/model/useAuth.ts';
+
 import './ListingDetailsPage.css';
-
-
-const exchangeTypeLabels: Record<string, string> = {
-  free: 'Бесплатно',
-  points: 'За эко-баллы',
-  barter: 'Прямой обмен',
-};
 
 // Что видит владелец, пока объявление не опубликовано
 const ownerStatusNotes: Partial<Record<ListingStatus, { severity: 'info' | 'warning' | 'success' | 'error'; text: string }>> = {
-  draft: { severity: 'info', text: 'Это черновик — его видите только вы.' },
+  draft: { severity: 'info', text: 'Это черновик — его видите только вы. Допишите и отправьте на публикацию.' },
   pending: { severity: 'info', text: 'Объявление на проверке у модератора. После одобрения оно появится в каталоге.' },
   rejected: { severity: 'warning', text: 'Объявление отклонено модератором. Исправьте его и сохраните — оно снова уйдёт на проверку.' },
   blocked: { severity: 'error', text: 'Объявление заблокировано модератором.' },
   completed: { severity: 'success', text: 'Вещь отдана — обмен завершён.' },
 };
 
+const exchangeTypeLabels: Record<ListingExchangeType, string> = {
+  free: 'Даром',
+  points: 'За эко-баллы',
+  barter: 'Обмен',
+};
+
 export function ListingDetailsPage() {
+
+  const location = useLocation();
+
   const { id } = useParams<{ id: string }>();
+  const { user, isLoading: isAuthLoading } = useAuth();
 
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user } = useAuth();
+
+  const {
+    isFavorite: checkIsFavorite,
+    toggleFavorite,
+  } = useListingFavorites();
 
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-
-  const exchangeMutation = useMutation({
-    mutationFn: () => startExchange(id!),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ['my-exchanges'] }),
-  });
-
-  const chatMutation = useMutation({
-    mutationFn: () => startChat(id!),
-    onSuccess: async (chat) => {
-      await queryClient.invalidateQueries({ queryKey: ['chats'] });
-      navigate(`/chats/${chat.id}`);
-    },
-  });
+  const [messageDraft, setMessageDraft] = useState('Здравствуйте!');
 
   const {
     data: listing,
@@ -82,16 +86,43 @@ export function ListingDetailsPage() {
     enabled: Boolean(id),
   });
 
+  const {
+    data: collectionPoint,
+    isPending: isPointPending,
+    isError: isPointError,
+  } = useQuery({
+    queryKey: ['collection-point', listing?.collectionPointId],
+    queryFn: () => getPointById(listing!.collectionPointId!),
+    enabled: Boolean(listing?.collectionPointId),
+  });
+
+  // «Хочу забрать»: обмен без брони, завершается подтверждением обеих сторон
+  const exchangeMutation = useMutation({
+    mutationFn: () => startExchange(id!),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['my-exchanges'] }),
+  });
+
+  // «Спросите у продавца»: открываем диалог и сразу отправляем первое сообщение
+  const messageMutation = useMutation({
+    mutationFn: async () => {
+      const chat = await startChat(id!);
+      if (messageDraft.trim()) {
+        await sendMessage(chat.id, messageDraft.trim());
+      }
+      return chat;
+    },
+    onSuccess: async (chat) => {
+      await queryClient.invalidateQueries({ queryKey: ['chats'] });
+      navigate(`/chats/${chat.id}`);
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: deleteListing,
 
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: ['listings'],
-      });
-
-      await queryClient.invalidateQueries({
-        queryKey: ['my-listings'],
       });
 
       queryClient.removeQueries({
@@ -104,7 +135,7 @@ export function ListingDetailsPage() {
 
   if (isPending) {
     return (
-      <section>
+      <section className="listing-details">
         <p>Загружаем объявление...</p>
       </section>
     );
@@ -112,7 +143,7 @@ export function ListingDetailsPage() {
 
   if (isError || !listing) {
     return (
-      <section>
+      <section className="listing-details">
         <h1>Объявление не найдено</h1>
         <p>Не удалось загрузить информацию об этом объявлении.</p>
         <Link to="/listings">Вернуться к объявлениям</Link>
@@ -120,230 +151,413 @@ export function ListingDetailsPage() {
     );
   }
 
-  const isOwner = Boolean(user) && listing.userId === String(user?.id);
-  const statusNote = isOwner && listing.status ? ownerStatusNotes[listing.status] : undefined;
-  const canTake = !isOwner && listing.status === 'active';
+  const isOwner = Boolean(user && listing.userId === user.id);
+
+  if (listing.status === 'draft' && isAuthLoading) {
+    return (
+      <section className="listing-details">
+        <p>Проверяем доступ...</p>
+      </section>
+    );
+  }
+
+  if (listing.status === 'draft' && !isOwner && !isAuthLoading) {
+    return (
+      <section className="listing-details">
+        <h1>Объявление недоступно</h1>
+        <p>Этот черновик может просматривать только его владелец.</p>
+        <Link to="/listings">Вернуться к объявлениям</Link>
+      </section>
+    );
+  }
+
+  const isFavorite = checkIsFavorite(listing.id);
 
   const images = listing.images ?? [];
-
   const activeImage = images[selectedImageIndex] ?? images[0];
 
-  const createdDate = new Date(listing.createdAt).toLocaleDateString(
-    'ru-RU',
-  );
+  const exchangeType = listing.exchangeType ?? 'free';
+
+  const exchangeLabel =
+    exchangeType === 'points' && listing.pointsCost !== undefined
+      ? `${listing.pointsCost} эко-баллов`
+      : exchangeTypeLabels[exchangeType];
+
+  const displayTitle = listing.size
+    ? `${listing.title}, ${listing.size}`
+    : listing.title;
+
+  // Поддерживаем старые тестовые записи со значением condition: "new"
+  const rawCondition = listing.condition as string;
+
+  const conditionLabel =
+    rawCondition === 'new'
+      ? 'Новое'
+      : listing.condition
+        ? getListingConditionLabel(listing.condition)
+        : 'Не указано';
+
+  const createdAt = new Date(listing.createdAt);
+
+  const createdDate = Number.isNaN(createdAt.getTime())
+    ? ''
+    : createdAt.toLocaleDateString('ru-RU');
 
   return (
     <section className="listing-details">
-      <Link to="/listings" className="listing-details__back">
-        ← Назад к объявлениям
-      </Link>
+      {/* Хлебные крошки */}
+      <nav
+        className="listing-details__breadcrumbs"
+        aria-label="Хлебные крошки"
+      >
+        <Link to="/">Главная</Link>
 
-      <h1>{listing.title}</h1>
+        <span aria-hidden="true">›</span>
 
-      {statusNote && (
-        <Alert severity={statusNote.severity} sx={{ mb: 2 }}>
-          {statusNote.text}
-          {listing.rejectionReason && (
-            <>
-              <br />
-              Причина: {listing.rejectionReason}
-            </>
-          )}
-        </Alert>
-      )}
+        <Link to="/listings">Лента</Link>
 
-      {isOwner && listing.status !== 'completed' && (
-        <div className="listing-details__actions">
-          <Button
-            component={Link}
-            to={`/listings/${listing.id}/edit`}
-            variant="contained"
-            disabled={listing.status === 'blocked'}
-          >
-            Редактировать
-          </Button>
+        <span aria-hidden="true">›</span>
 
-          <Button
-            variant="outlined"
-            color="error"
-            onClick={() => setIsDeleteDialogOpen(true)}
-          >
-            Удалить объявление
-          </Button>
-        </div>
-      )}
+        <span>{getListingCategoryLabel(listing.category)}</span>
 
-      {canTake && (
-        <div className="listing-details__take">
-          {listing.ownerName && (
-            <p className="listing-details__owner">
-              Отдаёт: <strong>{listing.ownerName}</strong>
-            </p>
-          )}
+        <span aria-hidden="true">›</span>
 
-          {exchangeMutation.isSuccess ? (
-            <Alert severity="success">
-              Заявка отправлена владельцу. Договоритесь о передаче, а после
-              встречи подтвердите её в <Link to="/profile">профиле</Link> —
-              обмен завершится, когда подтвердите вы оба.
-            </Alert>
-          ) : user ? (
-            <div className="listing-details__buttons">
-              <Button
-                variant="contained"
-                size="large"
-                disabled={exchangeMutation.isPending}
-                onClick={() => exchangeMutation.mutate()}
-              >
-                {exchangeMutation.isPending
-                  ? 'Отправляем...'
-                  : listing.exchangeType === 'points'
-                    ? `Хочу забрать за ${listing.pointsCost} баллов`
-                    : 'Хочу забрать'}
-              </Button>
-              <Button
-                variant="outlined"
-                size="large"
-                disabled={chatMutation.isPending}
-                onClick={() => chatMutation.mutate()}
-              >
-                Написать владельцу
-              </Button>
-            </div>
-          ) : (
-            <Button
-              component={Link}
-              to={`/login?next=${encodeURIComponent(`/listings/${listing.id}`)}`}
-              variant="contained"
-              size="large"
-            >
-              Войдите, чтобы забрать вещь
-            </Button>
-          )}
+        <span
+          className="listing-details__breadcrumbs-current"
+          aria-current="page"
+        >
+          {displayTitle}
+        </span>
+      </nav>
 
-          {exchangeMutation.isSuccess && (
-            <Button
-              variant="outlined"
-              sx={{ mt: 2 }}
-              disabled={chatMutation.isPending}
-              onClick={() => chatMutation.mutate()}
-            >
-              Написать владельцу
-            </Button>
-          )}
-
-          {(exchangeMutation.error ?? chatMutation.error) && (
-            <Alert severity="error" sx={{ mt: 2 }}>
-              {getErrorMessage(exchangeMutation.error ?? chatMutation.error)}
-            </Alert>
-          )}
-
-          {listing.exchangeType === 'points' && !exchangeMutation.isSuccess && (
-            <p className="listing-details__hint">
-              Баллы спишутся, когда вы оба подтвердите передачу вещи в профиле.
-            </p>
-          )}
-
-          {user && !isOwner && <ComplaintButton listingId={listing.id} />}
-        </div>
-      )}
-
-      {/* Галерея фотографий */}
-      <div className="listing-gallery">
-        {activeImage ? (
-          <>
-            <div className="listing-gallery__main">
+      {/* Основная область: галерея и информация */}
+      <div className="listing-details__main">
+        {/* Галерея фотографий */}
+        <div className="listing-gallery">
+          <div className="listing-gallery__main">
+            {activeImage ? (
               <img
                 src={activeImage}
                 alt={`Фотография вещи: ${listing.title}`}
               />
-            </div>
-
-            {images.length > 1 && (
-              <div className="listing-gallery__thumbnails">
-                {images.map((image, index) => (
-                  <button
-                    key={`${image}-${index}`}
-                    type="button"
-                    className={
-                      selectedImageIndex === index
-                        ? 'listing-gallery__thumbnail listing-gallery__thumbnail--active'
-                        : 'listing-gallery__thumbnail'
-                    }
-                    onClick={() => setSelectedImageIndex(index)}
-                    aria-label={`Показать фотографию ${index + 1}`}
-                    aria-pressed={selectedImageIndex === index}
-                  >
-                    <img
-                      src={image}
-                      alt=""
-                    />
-                  </button>
-                ))}
+            ) : (
+              <div className="listing-gallery__empty">
+                <span>Фотографии пока не добавлены</span>
               </div>
             )}
-          </>
+          </div>
+
+          {images.length > 1 && (
+            <div className="listing-gallery__thumbnails">
+              {images.map((image, index) => (
+                <button
+                  key={`${image}-${index}`}
+                  type="button"
+                  className={
+                    selectedImageIndex === index
+                      ? 'listing-gallery__thumbnail listing-gallery__thumbnail--active'
+                      : 'listing-gallery__thumbnail'
+                  }
+                  onClick={() => setSelectedImageIndex(index)}
+                  aria-label={`Показать фотографию ${index + 1}`}
+                  aria-pressed={selectedImageIndex === index}
+                >
+                  <img src={image} alt="" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Информация об объявлении */}
+        <aside className="listing-details__sidebar">
+          {/* Название и избранное */}
+          <div className="listing-details__title-row">
+            <h1>{displayTitle}</h1>
+
+            <button
+              type="button"
+              className={`listing-details__favorite ${
+                isFavorite
+                  ? 'listing-details__favorite--active'
+                  : ''
+              }`}
+              onClick={() => toggleFavorite(listing.id)}
+              aria-label={
+                isFavorite
+                  ? 'Убрать из избранного'
+                  : 'Добавить в избранное'
+              }
+              aria-pressed={isFavorite}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill={isFavorite ? 'currentColor' : 'none'}
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Формат передачи */}
+          <div className="listing-details__price">
+            {exchangeLabel}
+          </div>
+
+          {/* Характеристики */}
+          <div className="listing-details__facts">
+            <div className="listing-details__fact">
+              <span>Категория</span>
+              <strong>
+                {getListingCategoryLabel(listing.category)}
+              </strong>
+            </div>
+
+            {listing.subcategory && (
+              <div className="listing-details__fact">
+                <span>Подкатегория</span>
+                <strong>{listing.subcategory}</strong>
+              </div>
+            )}
+
+            {listing.size && (
+              <div className="listing-details__fact">
+                <span>Размер</span>
+                <strong>{listing.size}</strong>
+              </div>
+            )}
+
+            <div className="listing-details__fact">
+              <span>Состояние</span>
+              <strong>{conditionLabel}</strong>
+            </div>
+
+            {exchangeType === 'points' &&
+              listing.pointsCost !== undefined && (
+                <div className="listing-details__fact">
+                  <span>Стоимость</span>
+                  <strong>{listing.pointsCost} эко-баллов</strong>
+                </div>
+              )}
+
+            {createdDate && (
+              <div className="listing-details__fact">
+                <span>Дата публикации</span>
+                <strong>{createdDate}</strong>
+              </div>
+            )}
+          </div>
+
+          {isOwner && listing.status && ownerStatusNotes[listing.status] && (
+            <Alert severity={ownerStatusNotes[listing.status]!.severity} sx={{ mb: 2 }}>
+              {ownerStatusNotes[listing.status]!.text}
+              {listing.rejectionReason && (
+                <>
+                  <br />
+                  Причина: {listing.rejectionReason}
+                </>
+              )}
+            </Alert>
+          )}
+
+          {/* Забрать вещь */}
+          {!isOwner && listing.status === 'active' && (
+            <div className="listing-details__take">
+              {exchangeMutation.isSuccess ? (
+                <Alert severity="success">
+                  Заявка отправлена владельцу. После встречи подтвердите передачу в разделе{' '}
+                  <Link to="/profile/exchanges">«История обмена»</Link> — обмен завершится, когда подтвердите вы оба.
+                </Alert>
+              ) : user ? (
+                <Button
+                  variant="contained"
+                  size="large"
+                  fullWidth
+                  disabled={exchangeMutation.isPending}
+                  onClick={() => exchangeMutation.mutate()}
+                >
+                  {exchangeMutation.isPending
+                    ? 'Отправляем...'
+                    : exchangeType === 'points'
+                      ? `Хочу забрать за ${listing.pointsCost} баллов`
+                      : 'Хочу забрать'}
+                </Button>
+              ) : (
+                <Button
+                  component={Link}
+                  to={`/login?next=${encodeURIComponent(location.pathname)}`}
+                  variant="contained"
+                  size="large"
+                  fullWidth
+                >
+                  Войдите, чтобы забрать вещь
+                </Button>
+              )}
+              {exchangeMutation.isError && (
+                <Alert severity="error" sx={{ mt: 1 }}>{getErrorMessage(exchangeMutation.error)}</Alert>
+              )}
+              {exchangeType === 'points' && !exchangeMutation.isSuccess && (
+                <p className="listing-details__contact-hint">
+                  Баллы спишутся, когда вы оба подтвердите передачу вещи.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Действия владельца */}
+          {isOwner && (
+            <div className="listing-details__actions">
+              <Button
+                component={Link}
+                to={`/listings/${listing.id}/edit`}
+                state={{ backgroundLocation: location }}
+                variant="outlined"
+                className="listing-details__edit-button"
+              >
+                Редактировать
+              </Button>
+
+              <Button
+                variant="contained"
+                color="error"
+                className="listing-details__delete-button"
+                onClick={() => setIsDeleteDialogOpen(true)}
+              >
+                Удалить
+              </Button>
+            </div>
+          )}
+
+          {/* Автор объявления */}
+          <div className="listing-details__author">
+            <div className="listing-details__author-avatar">
+              {(listing.ownerName ?? 'У').slice(0, 1).toUpperCase()}
+            </div>
+
+            <div className="listing-details__author-info">
+              <strong>
+                {isOwner ? 'Вы' : (listing.ownerName ?? 'Участник')}
+              </strong>
+            </div>
+
+            <Link
+              to={`/listings?userId=${encodeURIComponent(listing.userId)}`}
+              className="listing-details__author-listings"
+            >
+              Все объявления →
+            </Link>
+          </div>
+          {/* Быстрое сообщение продавцу */}
+          {!isOwner && (
+          <section className="listing-details__contact">
+            <h2>Спросите у продавца</h2>
+
+            <div className="listing-details__message-field">
+              <input
+                type="text"
+                value={messageDraft}
+                onChange={(event) => setMessageDraft(event.target.value)}
+                placeholder="Введите сообщение..."
+                aria-label="Текст сообщения продавцу"
+              />
+
+              <button
+                type="button"
+                disabled={!user || messageMutation.isPending || !messageDraft.trim()}
+                onClick={() => messageMutation.mutate()}
+                aria-label="Отправить сообщение"
+                title="Отправить сообщение владельцу"
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 12H19M12 5L19 12L12 19"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <p className="listing-details__contact-hint">
+              {user
+                ? 'Сообщение откроет диалог с владельцем в разделе «Чаты».'
+                : 'Войдите, чтобы написать владельцу.'}
+            </p>
+            {messageMutation.isError && (
+              <Alert severity="error">{getErrorMessage(messageMutation.error)}</Alert>
+            )}
+            {user && <ComplaintButton listingId={listing.id} />}
+          </section>
+          )}
+        </aside>
+      </div>
+
+      {/* Пункт приёма */}
+      <section className="listing-details__location">
+        <h2>Пункт приёма</h2>
+
+        {!listing.collectionPointId ? (
+          <div className="listing-details__location-content">
+            <p>Пункт для передачи не указан — договоритесь с владельцем в чате.</p>
+            <p>{listing.city}</p>
+          </div>
+        ) : isPointPending ? (
+          <div className="listing-details__location-content">
+            <p>Загружаем информацию о пункте приёма...</p>
+          </div>
+        ) : isPointError || !collectionPoint ? (
+          <div className="listing-details__location-content">
+            <p>Не удалось загрузить информацию о пункте приёма.</p>
+          </div>
         ) : (
-          <div className="listing-gallery__empty">
-            <p>Фотографии пока не добавлены.</p>
+          <div className="listing-details__location-content">
+            <div>
+              <strong>{collectionPoint.name}</strong>
+
+              <p>
+                {collectionPoint.city ? `${collectionPoint.city}, ` : ''}
+                {collectionPoint.address}
+              </p>
+
+              {collectionPoint.workingHours && (
+                <p>
+                  График работы: {collectionPoint.workingHours}
+                </p>
+              )}
+            </div>
+
+            <Link
+              to={`/points?pointId=${encodeURIComponent(collectionPoint.id)}`}
+            >
+              Показать на карте →
+            </Link>
           </div>
         )}
-      </div>
+      </section>
 
-      <p>{listing.description}</p>
+      {/* Описание */}
+      <section className="listing-details__description">
+        <h2>Описание</h2>
 
-      {listing.category && (
-        <div className="listing-details__section">
-          <h2>Категория</h2>
-          <p>{getListingCategoryLabel(listing.category)}</p>
-        </div>
-      )}
+        <p>{listing.description}</p>
+      </section>
 
-      {listing.subcategory && (
-        <div className="listing-details__section">
-          <h2>Подкатегория</h2>
-          <p>{listing.subcategory}</p>
-        </div>
-      )}
-
-      {listing.size && (
-        <div className="listing-details__section">
-          <h2>Размер</h2>
-          <p>{listing.size}</p>
-        </div>
-      )}
-
-      <div className="listing-details__section">
-        <h2>Формат передачи</h2>
-        <p>
-          {exchangeTypeLabels[listing.exchangeType ?? 'free']}
-        </p>
-      </div>
-
-      {listing.exchangeType === 'points' && (
-        <div className="listing-details__section">
-          <h2>Стоимость в эко-баллах</h2>
-          <p>{listing.pointsCost} эко-баллов</p>
-        </div>
-      )}
-
-      <div className="listing-details__section">
-        <h2>Состояние вещи</h2>
-        <p>{getListingConditionLabel(listing.condition)}</p>
-      </div>
-
-      {listing.city && (
-        <div className="listing-details__section">
-          <h2>Город</h2>
-          <p>{listing.city}</p>
-        </div>
-      )}
-
-      <div className="listing-details__section">
-        <h2>Дата публикации</h2>
-        <p>{createdDate}</p>
-      </div>
-
+      {/* Диалог подтверждения удаления */}
       <Dialog
         open={isDeleteDialogOpen}
         onClose={() => {
@@ -352,9 +566,7 @@ export function ListingDetailsPage() {
           }
         }}
       >
-        <DialogTitle>
-          Удалить объявление?
-        </DialogTitle>
+        <DialogTitle>Удалить объявление?</DialogTitle>
 
         <DialogContent>
           <p>
@@ -383,9 +595,7 @@ export function ListingDetailsPage() {
             disabled={deleteMutation.isPending}
             onClick={() => deleteMutation.mutate(listing.id)}
           >
-            {deleteMutation.isPending
-              ? 'Удаляем...'
-              : 'Удалить'}
+            {deleteMutation.isPending ? 'Удаляем...' : 'Удалить'}
           </Button>
         </DialogActions>
       </Dialog>

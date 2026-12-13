@@ -28,7 +28,7 @@ export function setToken(token: string | null) {
 export const http = axios.create({
   baseURL: API_URL,
   headers: {
-    'Content-Type': 'application/json',
+    Accept: 'application/json',
   },
   timeout: 15000,
 });
